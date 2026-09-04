@@ -27,6 +27,7 @@ export class HomeComponent implements OnInit {
   isJobDropdownOpen = false;
 
   companyFilterMode: 'my-company' | 'all-jobs' = 'my-company';
+  seekerFilterMode: 'all' | 'saved' = 'all';
 
   // Jobs data
   jobs: any[] = [];
@@ -146,6 +147,9 @@ export class HomeComponent implements OnInit {
     } catch (e) {
       console.warn('Failed to save to localStorage:', e);
     }
+    if (this.seekerFilterMode === 'saved') {
+      this.applyFilters();
+    }
     this.cdr.detectChanges();
 
     if (this.isSeekerLoggedIn && email !== 'guest') {
@@ -159,6 +163,21 @@ export class HomeComponent implements OnInit {
         });
       }
     }
+  }
+
+  setSeekerFilterMode(mode: 'all' | 'saved') {
+    this.seekerFilterMode = mode;
+    this.applyFilters();
+  }
+
+  savedJobsCount(): number {
+    return this.allJobs.filter(j => this.isJobSaved(j)).length;
+  }
+
+  viewSavedJobs() {
+    this.seekerFilterMode = 'saved';
+    this.applyFilters();
+    this.scrollToJobs();
   }
 
   fetchProfileDashboardStats() {
@@ -305,6 +324,10 @@ export class HomeComponent implements OnInit {
       );
     }
 
+    if (this.isSeekerLoggedIn && this.seekerFilterMode === 'saved') {
+      result = result.filter(job => this.isJobSaved(job));
+    }
+
     this.jobs = result;
     this.sortJobs();
     this.isLoading = false;
@@ -419,6 +442,7 @@ export class HomeComponent implements OnInit {
     this.selectedWorkMode = '';
     this.minStipend = 0;
     this.sortBy = 'Deadline: soonest';
+    this.seekerFilterMode = 'all';
     
     this.categories.forEach(c => c.checked = false);
     this.jobLevels.forEach(l => l.checked = false);
@@ -622,7 +646,11 @@ export class HomeComponent implements OnInit {
     this.router.navigate(['/job-seeker/jobs']);
   }
 
- startSeekerFlow() {
+  goToSavedJobs() {
+    this.router.navigate(['/job-seeker/saved-jobs']);
+  }
+
+  startSeekerFlow() {
     this.router.navigate(['/job-seeker/login']);
   }
 
@@ -650,6 +678,7 @@ export class HomeComponent implements OnInit {
       localStorage.removeItem('seekerEmail');
     }
     this.isSeekerLoggedIn = false;
+    this.seekerFilterMode = 'all';
     this.applyFilters();
     this.fetchProfileDashboardStats();
     this.router.navigate(['/']);

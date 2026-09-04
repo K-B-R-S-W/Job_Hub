@@ -7,9 +7,19 @@
     <nav class="nav-links absolute left-1/2 transform -translate-x-1/2 flex gap-6 items-center z-10">
       <a (click)="goToHomeTop()" class="nav-links__item nav-links__item--active cursor-pointer">Home</a>
 
-      @if (!isCompanyLoggedIn) {
+      @if (!isCompanyLoggedIn && !isSeekerLoggedIn) {
       <a (click)="filterTopCompanies()" class="nav-links__item cursor-pointer">Top Companies</a>
       <a (click)="filterSalaryGuide()" class="nav-links__item cursor-pointer">Salary Guide</a>
+      } @else if (isSeekerLoggedIn) {
+      <a (click)="setSeekerFilterMode('all')" class="nav-links__item cursor-pointer"
+        [style.color]="seekerFilterMode === 'all' ? '#93c5fd' : ''">
+        All Opportunities
+      </a>
+      <a (click)="setSeekerFilterMode('saved')" class="nav-links__item cursor-pointer"
+        [style.color]="seekerFilterMode === 'saved' ? '#f43f5e' : ''">
+        🔖 Saved Posts ({{ savedJobsCount() }})
+      </a>
+      <a routerLink="/job-seeker/jobs" class="nav-links__item cursor-pointer">Applications</a>
       } @else {
       <a (click)="setCompanyFilterMode('my-company')" class="nav-links__item cursor-pointer"
         [style.color]="companyFilterMode === 'my-company' ? '#f5a623' : ''">
@@ -94,7 +104,11 @@
             </a>
             <a (click)="goToSeekerJobs()"
               class="flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-[#f8fafc] hover:text-[#2563eb] cursor-pointer transition">
-              <span>💼</span> Jobs
+              <span>💼</span> My Applications
+            </a>
+            <a (click)="goToSavedJobs()"
+              class="flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-[#f8fafc] hover:text-[#2563eb] cursor-pointer transition">
+              <span>🔖</span> Saved Jobs ({{ savedJobsCount() }})
             </a>
             <div class="h-px bg-gray-100 my-1"></div>
             <a (click)="logoutSeeker()"
@@ -184,9 +198,13 @@
         <div class="stat__number">{{ myInterviewsCount }}</div>
         <div class="stat__label">interview invitations</div>
       </a>
-      <div class="stat" (click)="scrollToJobs()" style="cursor: pointer;">
+      <a (click)="viewSavedJobs()" class="stat" style="text-decoration: none; cursor: pointer;">
+        <div class="stat__number" style="color: #f43f5e;">{{ savedJobsCount() }}</div>
+        <div class="stat__label">saved posts</div>
+      </a>
+      <div class="stat" (click)="setSeekerFilterMode('all'); scrollToJobs()" style="cursor: pointer;">
         <div class="stat__number">{{ activeListings }}</div>
-        <div class="stat__label">live opportunities available</div>
+        <div class="stat__label">live opportunities</div>
       </div>
     </div>
 
@@ -297,17 +315,45 @@
         </div>
       </div>
 
+      <!-- JOB SEEKER FEED SWITCH -->
+      <div *ngIf="isSeekerLoggedIn"
+        style="margin-bottom: 1.25rem; padding: 0.85rem 1.25rem; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+        <div style="display: flex; align-items: center; gap: 0.6rem;">
+          <span style="font-size: 1.25rem;">💼</span>
+          <div>
+            <div style="font-size: 0.88rem; font-weight: 700; color: #1e3a8a;">Job Seeker Feed</div>
+            <div style="font-size: 0.75rem; color: #3b82f6;">{{ seekerFilterMode === 'saved' ? 'Showing your bookmarked / saved job posts' : 'Showing all verified market vacancies' }}</div>
+          </div>
+        </div>
+        <div style="display: flex; gap: 0.5rem;">
+          <button type="button" (click)="setSeekerFilterMode('all')"
+            [style.background]="seekerFilterMode === 'all' ? '#2563eb' : '#ffffff'"
+            [style.color]="seekerFilterMode === 'all' ? '#ffffff' : '#374151'"
+            style="padding: 6px 14px; font-size: 0.78rem; font-weight: 600; border-radius: 8px; border: 1px solid #bfdbfe; cursor: pointer; transition: all 0.2s;">
+            🌐 All Opportunities ({{ allJobs.length }})
+          </button>
+          <button type="button" (click)="setSeekerFilterMode('saved')"
+            [style.background]="seekerFilterMode === 'saved' ? '#e11d48' : '#ffffff'"
+            [style.color]="seekerFilterMode === 'saved' ? '#ffffff' : '#374151'"
+            style="padding: 6px 14px; font-size: 0.78rem; font-weight: 600; border-radius: 8px; border: 1px solid #fecdd3; cursor: pointer; transition: all 0.2s;">
+            🔖 Saved Jobs ({{ savedJobsCount() }})
+          </button>
+        </div>
+      </div>
+
       <div class="job-list__header">
         <div>
           <h2 class="job-list__title">
             <span *ngIf="isLoading">Finding jobs...</span>
             <span *ngIf="!isLoading && isCompanyLoggedIn && companyFilterMode === 'my-company'">{{ jobs.length }} {{
               jobs.length === 1 ? 'vacancy' : 'vacancies' }} by {{ companyName }}</span>
-            <span *ngIf="!isLoading && (!isCompanyLoggedIn || companyFilterMode === 'all-jobs')">{{ jobs.length }} {{
+            <span *ngIf="!isLoading && isSeekerLoggedIn && seekerFilterMode === 'saved'">{{ jobs.length }} Saved {{
+              jobs.length === 1 ? 'Job' : 'Jobs' }}</span>
+            <span *ngIf="!isLoading && (!isCompanyLoggedIn || companyFilterMode === 'all-jobs') && (!isSeekerLoggedIn || seekerFilterMode === 'all')">{{ jobs.length }} {{
               jobs.length === 1 ? 'job' : 'jobs' }} in {{ categoryTitle }}</span>
           </h2>
           <p class="job-list__subtitle">{{ isCompanyLoggedIn && companyFilterMode === 'my-company' ? 'Manage your live
-            posts and applicant pipeline' : 'Showing verified postings, updated today' }}</p>
+            posts and applicant pipeline' : (isSeekerLoggedIn && seekerFilterMode === 'saved' ? 'Review and apply to jobs you have bookmarked for later' : 'Showing verified postings, updated today') }}</p>
         </div>
         <div class="sort-by">
           <span>Sort by</span>
@@ -334,19 +380,23 @@
       <!-- EMPTY STATE (NO JOBS) -->
       <div *ngIf="!isLoading && jobs.length === 0"
         style="padding: 3.5rem 1rem; text-align: center; background: #fff; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 1rem;">
-        <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">📄</div>
+        <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">{{ isSeekerLoggedIn && seekerFilterMode === 'saved' ? '🔖' : '📄' }}</div>
         <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--text-dark); margin: 0 0 6px;">
-          {{ isCompanyLoggedIn && companyFilterMode === 'my-company' ? 'No Vacancies Found' : 'No Jobs' }}
+          {{ isCompanyLoggedIn && companyFilterMode === 'my-company' ? 'No Vacancies Found' : (isSeekerLoggedIn && seekerFilterMode === 'saved' ? 'No Saved Jobs' : 'No Jobs') }}
         </h3>
         <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0 0 16px;">
           {{ isCompanyLoggedIn && companyFilterMode === 'my-company' ? 'You have not published any job vacancies under
-          this filter yet.' : "We couldn't find any jobs matching your criteria." }}
+          this filter yet.' : (isSeekerLoggedIn && seekerFilterMode === 'saved' ? 'You have not saved any jobs yet. Browse market vacancies and click Save to bookmark them.' : "We couldn't find any jobs matching your criteria.") }}
         </p>
         <a *ngIf="isCompanyLoggedIn" routerLink="/company/post-job" class="btn btn--accent"
           style="padding: 8px 18px; font-size: 0.85rem; text-decoration: none;">
           + Post a Job
         </a>
-        <button *ngIf="!isCompanyLoggedIn" type="button" class="btn btn--outline" (click)="clearAllFilters()"
+        <button *ngIf="isSeekerLoggedIn && seekerFilterMode === 'saved'" type="button" class="btn btn--accent-blue" (click)="setSeekerFilterMode('all')"
+          style="padding: 8px 18px; font-size: 0.82rem;">
+          🌐 Explore All Opportunities
+        </button>
+        <button *ngIf="!isCompanyLoggedIn && (!isSeekerLoggedIn || seekerFilterMode === 'all')" type="button" class="btn btn--outline" (click)="clearAllFilters()"
           style="padding: 8px 18px; font-size: 0.82rem; border-color: #cbd5e1; color: #475569;">
           Clear all filters
         </button>
