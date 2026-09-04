@@ -3,10 +3,12 @@ import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 
+import { FormsModule } from '@angular/forms';
+
 @Component({
   selector: 'app-job-seeker-jobs',
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule],
   templateUrl: './job-seeker-jobs.html',
   styleUrl: './job-seeker-jobs.css'
 })
@@ -30,6 +32,14 @@ export class JobSeekerJobsComponent implements OnInit {
   savedJobs: any[] = [];
   savedJobIds: any[] = [];
   isLoadingSavedJobs: boolean = false;
+
+  // Apply Modal & Custom Cover Letter State
+  isApplyModalOpen = false;
+  applyingJob: any = null;
+  candidateProfile: any = null;
+  customCoverLetter = '';
+  isSubmittingApplication = false;
+  applySuccessMessage = '';
 
   ngOnInit(): void {
     if (isPlatformBrowser(this.platformId)) {
@@ -160,6 +170,10 @@ export class JobSeekerJobsComponent implements OnInit {
   }
 
   applyForSavedJob(job: any): void {
+    this.openApplyModal(job);
+  }
+
+  openApplyModal(job: any): void {
     let seekerEmail = '';
     let seekerName = '';
     if (isPlatformBrowser(this.platformId)) {
@@ -173,59 +187,97 @@ export class JobSeekerJobsComponent implements OnInit {
       return;
     }
 
+    this.applyingJob = job;
+    this.applySuccessMessage = '';
+    this.isSubmittingApplication = false;
+
     this.http.get<any>(`http://localhost:3000/api/seeker/profile/${encodeURIComponent(seekerEmail)}`).subscribe({
       next: (profileRes) => {
-        const profile = profileRes?.profile || {};
-        const payload = {
-          jobId: job.id || job._id,
-          jobTitle: job.title,
-          company: job.company,
-          seekerName: seekerName || profile.fullName || 'Job Seeker',
-          seekerEmail: seekerEmail,
-          phone: profile.phone || '',
-          location: profile.location || '',
-          education: profile.bio || 'Degree / Professional Experience',
-          experience: profile.jobTitle || 'Relevant industry experience',
-          coverLetter: `Application submitted for ${job.title} at ${job.company}.`,
-          resumeFileName: profile.resumeFileName || (isPlatformBrowser(this.platformId) ? (localStorage.getItem(`seekerResumeName_${seekerEmail}`) || '') : ''),
-          resumeData: profile.resumeData || (isPlatformBrowser(this.platformId) ? (localStorage.getItem(`seekerResumeData_${seekerEmail}`) || '') : '')
+        const p = profileRes?.profile || {};
+        this.candidateProfile = {
+          fullName: seekerName || p.fullName || 'Job Seeker',
+          email: seekerEmail,
+          phone: p.phone || '',
+          location: p.location || '',
+          bio: p.bio || '',
+          jobTitle: p.jobTitle || '',
+          skills: p.skills || '',
+          resumeFileName: p.resumeFileName || (isPlatformBrowser(this.platformId) ? (localStorage.getItem(`seekerResumeName_${seekerEmail}`) || '') : ''),
+          resumeData: p.resumeData || (isPlatformBrowser(this.platformId) ? (localStorage.getItem(`seekerResumeData_${seekerEmail}`) || '') : '')
         };
 
-        this.http.post<any>('http://localhost:3000/api/applications/apply', payload).subscribe({
-          next: (res) => {
-            alert(res.message || 'Application submitted successfully!');
-            this.fetchApplications();
-          },
-          error: (err) => {
-            alert(err.error?.message || 'Failed to submit application.');
-          }
-        });
+        if (p.bio && p.bio.trim()) {
+          this.customCoverLetter = `Dear Hiring Manager at ${job.company},\n\nI am writing to express my enthusiastic interest in the ${job.title} position.\n\n${p.bio.trim()}\n\nWith my background as a ${p.jobTitle || 'professional'}, I am confident that I can make an immediate positive contribution to your team.\n\nThank you for reviewing my application. I look forward to the opportunity to discuss my qualifications further.\n\nSincerely,\n${this.candidateProfile.fullName}`;
+        } else {
+          this.customCoverLetter = `Dear Hiring Manager at ${job.company},\n\nI am excited to submit my application for the ${job.title} role. My skills and enthusiasm make me a strong match for this opportunity.\n\nThank you for considering my application.\n\nSincerely,\n${this.candidateProfile.fullName}`;
+        }
+
+        this.isApplyModalOpen = true;
+        this.cdr.detectChanges();
       },
       error: () => {
-        const payload = {
-          jobId: job.id || job._id,
-          jobTitle: job.title,
-          company: job.company,
-          seekerName: seekerName || 'Job Seeker',
-          seekerEmail: seekerEmail,
+        this.candidateProfile = {
+          fullName: seekerName || 'Job Seeker',
+          email: seekerEmail,
           phone: '',
           location: '',
-          education: 'Degree / Professional Experience',
-          experience: 'Relevant industry experience',
-          coverLetter: `Application submitted for ${job.title} at ${job.company}.`,
+          bio: '',
+          jobTitle: '',
+          skills: '',
           resumeFileName: isPlatformBrowser(this.platformId) ? (localStorage.getItem(`seekerResumeName_${seekerEmail}`) || '') : '',
           resumeData: isPlatformBrowser(this.platformId) ? (localStorage.getItem(`seekerResumeData_${seekerEmail}`) || '') : ''
         };
 
-        this.http.post<any>('http://localhost:3000/api/applications/apply', payload).subscribe({
-          next: (res) => {
-            alert(res.message || 'Application submitted successfully!');
-            this.fetchApplications();
-          },
-          error: (err) => {
-            alert(err.error?.message || 'Failed to submit application.');
-          }
-        });
+        this.customCoverLetter = `Dear Hiring Manager at ${job.company},\n\nI am excited to apply for the ${job.title} position.\n\nSincerely,\n${this.candidateProfile.fullName}`;
+        this.isApplyModalOpen = true;
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  closeApplyModal(): void {
+    this.isApplyModalOpen = false;
+    this.applyingJob = null;
+    this.applySuccessMessage = '';
+    this.cdr.detectChanges();
+  }
+
+  submitApplication(): void {
+    if (!this.applyingJob || !this.candidateProfile) return;
+
+    this.isSubmittingApplication = true;
+    this.applySuccessMessage = '';
+    this.cdr.detectChanges();
+
+    const payload = {
+      jobId: this.applyingJob.id || this.applyingJob._id,
+      jobTitle: this.applyingJob.title,
+      company: this.applyingJob.company,
+      seekerName: this.candidateProfile.fullName,
+      seekerEmail: this.candidateProfile.email,
+      phone: this.candidateProfile.phone || '',
+      location: this.candidateProfile.location || '',
+      education: this.candidateProfile.bio || 'Degree / Professional Experience',
+      experience: this.candidateProfile.jobTitle || 'Relevant industry experience',
+      coverLetter: this.customCoverLetter ? this.customCoverLetter.trim() : `Application submitted for ${this.applyingJob.title} at ${this.applyingJob.company}.`,
+      resumeFileName: this.candidateProfile.resumeFileName || '',
+      resumeData: this.candidateProfile.resumeData || ''
+    };
+
+    this.http.post<any>('http://localhost:3000/api/applications/apply', payload).subscribe({
+      next: (res) => {
+        this.isSubmittingApplication = false;
+        this.applySuccessMessage = res.message || 'Application submitted successfully with your custom cover letter!';
+        this.fetchApplications();
+        this.cdr.detectChanges();
+        setTimeout(() => {
+          this.closeApplyModal();
+        }, 1600);
+      },
+      error: (err) => {
+        this.isSubmittingApplication = false;
+        alert(err.error?.message || 'Failed to submit application.');
+        this.cdr.detectChanges();
       }
     });
   }
