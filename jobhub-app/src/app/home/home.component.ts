@@ -18,8 +18,8 @@ export class HomeComponent implements OnInit {
   // Auth states
   isCompanyLoggedIn = false;
   isSeekerLoggedIn = false;
-  companyName = 'Technova Solutions';
-  seekerName = 'Job Seeker';
+  companyName = '';
+  seekerName = '';
   
   // Dropdown UI toggles
   isDropdownOpen = false;
@@ -77,7 +77,7 @@ export class HomeComponent implements OnInit {
   companyInterviewsCount = 0;
 
   // Saved Jobs (Bookmarking)
-  savedJobIds: number[] = [];
+  savedJobIds: any[] = [];
 
   constructor(
     private router: Router,
@@ -88,8 +88,8 @@ export class HomeComponent implements OnInit {
     if (isPlatformBrowser(this.platformId)) {
       this.isCompanyLoggedIn = localStorage.getItem('isCompanyLoggedIn') === 'true';
       this.isSeekerLoggedIn = localStorage.getItem('isSeekerLoggedIn') === 'true';
-      this.companyName = localStorage.getItem('companyName') || 'Technova Solutions';
-      this.seekerName = localStorage.getItem('seekerName') || 'Job Seeker';
+      this.companyName = localStorage.getItem('companyName') || '';
+      this.seekerName = localStorage.getItem('seekerName') || '';
       this.loadSavedJobs();
       this.fetchProfileDashboardStats();
     }
@@ -98,28 +98,47 @@ export class HomeComponent implements OnInit {
 
   loadSavedJobs() {
     if (!isPlatformBrowser(this.platformId)) return;
+    const email = localStorage.getItem('seekerEmail') || 'guest';
     try {
-      const email = localStorage.getItem('seekerEmail') || 'guest';
       const raw = localStorage.getItem(`savedJobs_${email}`);
       this.savedJobIds = raw ? JSON.parse(raw) : [];
     } catch {
       this.savedJobIds = [];
     }
+
+    if (this.isSeekerLoggedIn && email !== 'guest') {
+      this.http.get<any>(`http://localhost:3000/api/seeker/saved-jobs/${encodeURIComponent(email)}`).subscribe({
+        next: (res) => {
+          if (res && res.success && Array.isArray(res.savedJobIds)) {
+            this.savedJobIds = res.savedJobIds;
+            try {
+              localStorage.setItem(`savedJobs_${email}`, JSON.stringify(this.savedJobIds));
+            } catch (e) {}
+            this.cdr.detectChanges();
+          }
+        },
+        error: () => {}
+      });
+    }
   }
 
   isJobSaved(job: any): boolean {
-    return !!job && this.savedJobIds.includes(job.id);
+    if (!job) return false;
+    const targetId = String(job.id || job._id || '');
+    return this.savedJobIds.some((id) => String(id) === targetId);
   }
 
   toggleSaveJob(job: any) {
     if (!isPlatformBrowser(this.platformId) || !job) return;
 
     const email = localStorage.getItem('seekerEmail') || 'guest';
-    const index = this.savedJobIds.indexOf(job.id);
-    if (index === -1) {
-      this.savedJobIds.push(job.id);
+    const targetId = String(job.id || job._id || '');
+    const isCurrentlySaved = this.savedJobIds.some((id) => String(id) === targetId);
+
+    if (isCurrentlySaved) {
+      this.savedJobIds = this.savedJobIds.filter((id) => String(id) !== targetId);
     } else {
-      this.savedJobIds.splice(index, 1);
+      this.savedJobIds.push(job.id || job._id);
     }
 
     try {
@@ -128,6 +147,18 @@ export class HomeComponent implements OnInit {
       console.warn('Failed to save to localStorage:', e);
     }
     this.cdr.detectChanges();
+
+    if (this.isSeekerLoggedIn && email !== 'guest') {
+      if (isCurrentlySaved) {
+        this.http.delete<any>(`http://localhost:3000/api/seeker/saved-jobs/${encodeURIComponent(email)}/${targetId}`).subscribe({
+          error: (err) => console.warn('Background sync saved job delete error:', err)
+        });
+      } else {
+        this.http.post<any>('http://localhost:3000/api/seeker/saved-jobs', { email, jobId: job.id || job._id }).subscribe({
+          error: (err) => console.warn('Background sync saved job add error:', err)
+        });
+      }
+    }
   }
 
   fetchProfileDashboardStats() {
@@ -450,27 +481,57 @@ export class HomeComponent implements OnInit {
       return;
     }
 
-    const payload = {
-      jobId: job.id,
-      jobTitle: job.title,
-      company: job.company,
-      seekerName: seekerName || 'Kasun Perera',
-      seekerEmail: seekerEmail,
-      phone: '+94 77 123 4567',
-      location: 'Colombo, Sri Lanka',
-      education: 'BSc in Computer Science',
-      experience: '3+ years building modern applications',
-      coverLetter: `Hello, I am excited to apply for the ${job.title} role at ${job.company}. My profile and CV are submitted for your review.`,
-      resumeFileName: isPlatformBrowser(this.platformId) ? (localStorage.getItem(`seekerResumeName_${seekerEmail}`) || 'Kasun_Perera_Resume.pdf') : 'Kasun_Perera_Resume.pdf',
-      resumeData: isPlatformBrowser(this.platformId) ? (localStorage.getItem(`seekerResumeData_${seekerEmail}`) || '') : ''
-    };
+    this.http.get<any>(`http://localhost:3000/api/seeker/profile/${encodeURIComponent(seekerEmail)}`).subscribe({
+      next: (profileRes) => {
+        const profile = profileRes?.profile || {};
+        const payload = {
+          jobId: job.id || job._id,
+          jobTitle: job.title,
+          company: job.company,
+          seekerName: seekerName || profile.fullName || 'Job Seeker',
+          seekerEmail: seekerEmail,
+          phone: profile.phone || '',
+          location: profile.location || '',
+          education: profile.bio || 'Degree / Professional Experience',
+          experience: profile.jobTitle || 'Relevant industry experience',
+          coverLetter: `Application submitted for ${job.title} at ${job.company}.`,
+          resumeFileName: profile.resumeFileName || (isPlatformBrowser(this.platformId) ? (localStorage.getItem(`seekerResumeName_${seekerEmail}`) || '') : ''),
+          resumeData: profile.resumeData || (isPlatformBrowser(this.platformId) ? (localStorage.getItem(`seekerResumeData_${seekerEmail}`) || '') : '')
+        };
 
-    this.http.post<any>('http://localhost:3000/api/applications/apply', payload).subscribe({
-      next: (res) => {
-        alert(res.message || 'Application submitted successfully!');
+        this.http.post<any>('http://localhost:3000/api/applications/apply', payload).subscribe({
+          next: (res) => {
+            alert(res.message || 'Application submitted successfully!');
+          },
+          error: (err) => {
+            alert(err.error?.message || 'Failed to submit application.');
+          }
+        });
       },
-      error: (err) => {
-        alert(err.error?.message || 'Failed to submit application.');
+      error: () => {
+        const payload = {
+          jobId: job.id || job._id,
+          jobTitle: job.title,
+          company: job.company,
+          seekerName: seekerName || 'Job Seeker',
+          seekerEmail: seekerEmail,
+          phone: '',
+          location: '',
+          education: 'Degree / Professional Experience',
+          experience: 'Relevant industry experience',
+          coverLetter: `Application submitted for ${job.title} at ${job.company}.`,
+          resumeFileName: isPlatformBrowser(this.platformId) ? (localStorage.getItem(`seekerResumeName_${seekerEmail}`) || '') : '',
+          resumeData: isPlatformBrowser(this.platformId) ? (localStorage.getItem(`seekerResumeData_${seekerEmail}`) || '') : ''
+        };
+
+        this.http.post<any>('http://localhost:3000/api/applications/apply', payload).subscribe({
+          next: (res) => {
+            alert(res.message || 'Application submitted successfully!');
+          },
+          error: (err) => {
+            alert(err.error?.message || 'Failed to submit application.');
+          }
+        });
       }
     });
   }
@@ -521,7 +582,7 @@ export class HomeComponent implements OnInit {
   }
 
   filterTopCompanies() {
-    this.searchKeyword = 'Technova';
+    this.searchKeyword = '';
     this.applyFilters();
     this.scrollToJobs();
   }

@@ -15,7 +15,7 @@ export class SettingsComponent implements OnInit {
   private platformId = inject(PLATFORM_ID);
   private cdr = inject(ChangeDetectorRef);
 
-  companyName = 'Technova Solutions';
+  companyName = '';
   myJobs: any[] = [];
   isLoading = false;
 
@@ -34,6 +34,13 @@ export class SettingsComponent implements OnInit {
   fetchCompanyJobs(): void {
     if (!isPlatformBrowser(this.platformId)) {
       this.isLoading = false;
+      return;
+    }
+
+    if (!this.companyName) {
+      this.myJobs = [];
+      this.isLoading = false;
+      this.cdr.detectChanges();
       return;
     }
 

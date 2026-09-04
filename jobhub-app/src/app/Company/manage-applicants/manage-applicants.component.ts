@@ -16,7 +16,7 @@ export class ManageApplicantsComponent implements OnInit {
   private platformId = inject(PLATFORM_ID);
   private cdr = inject(ChangeDetectorRef);
   
-  companyName = 'Technova Solutions';
+  companyName = '';
   applicants: any[] = [];
   selectedApplicant: any = null;
   isLoading = false;
@@ -43,6 +43,13 @@ export class ManageApplicantsComponent implements OnInit {
       return;
     }
 
+    if (!this.companyName) {
+      this.applicants = [];
+      this.isLoading = false;
+      this.cdr.detectChanges();
+      return;
+    }
+
     this.isLoading = true;
     this.cdr.detectChanges();
 
@@ -52,19 +59,19 @@ export class ManageApplicantsComponent implements OnInit {
         if (response && response.success && Array.isArray(response.applicants)) {
           this.applicants = response.applicants.map((app: any) => ({
             id: app.id,
-            name: app.seekerName || `Candidate ${app.id}`, 
-            initials: app.seekerName ? app.seekerName.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase() : 'TS',
+            name: app.seekerName || 'Candidate', 
+            initials: app.seekerName ? app.seekerName.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase() : 'CN',
             roleApplied: app.jobTitle,
             appliedDate: app.appliedDate,
             status: app.status || 'New',
             employerFeedback: app.employerFeedback || '',
             email: app.seekerEmail,
-            phone: app.phone || '+94 77 123 4567',
-            location: app.location || 'Sri Lanka',
-            experience: app.experience || 'Industry experience in modern software development.',
-            education: app.education || 'BSc in Computer Science',
-            coverLetter: app.coverLetter || `Dear Hiring Team,\n\nI am pleased to submit my application for the ${app.jobTitle} position at ${this.companyName}.\n\nThank you,\n${app.seekerName}`,
-            resumeFileName: app.resumeFileName || 'Candidate_Resume.pdf',
+            phone: app.phone || '',
+            location: app.location || '',
+            experience: app.experience || '',
+            education: app.education || '',
+            coverLetter: app.coverLetter || '',
+            resumeFileName: app.resumeFileName || '',
             resumeData: app.resumeData || ''
           }));
 

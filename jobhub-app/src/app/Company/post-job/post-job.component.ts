@@ -76,10 +76,15 @@ export class PostJobComponent implements OnInit {
     }
 
     const savedCompanyName = typeof localStorage !== 'undefined' ? localStorage.getItem('companyName') : null;
+    if (!savedCompanyName) {
+      this.isSuccess = false;
+      this.message = 'Please log in with your company account to post a job.';
+      return;
+    }
 
     const newJobData = {
       title: this.jobTitle,
-      company: savedCompanyName || 'Technova Solutions',
+      company: savedCompanyName,
       category: this.category,
       level: this.jobLevel,
       workMode: this.workMode,

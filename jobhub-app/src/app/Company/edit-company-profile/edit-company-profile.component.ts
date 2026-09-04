@@ -16,12 +16,12 @@ export class EditCompanyProfileComponent implements OnInit {
   private cdr = inject(ChangeDetectorRef);
   
   // Company Details
-  companyName = 'Technova Solutions';
-  email = 'contact@technovasolutions.lk';
-  website = 'https://technovasolutions.lk';
-  location = 'Colombo 03, Sri Lanka';
+  companyName = '';
+  email = '';
+  website = '';
+  location = '';
   industry = 'Information Technology';
-  description = 'We are a leading tech company specializing in web development, mobile apps, and enterprise solutions.';
+  description = '';
   
   logoPreview: string | ArrayBuffer | null = null;
   message = '';
@@ -45,22 +45,27 @@ export class EditCompanyProfileComponent implements OnInit {
     const savedName = localStorage.getItem('companyName') || '';
     const savedEmail = localStorage.getItem('companyEmail') || '';
 
+    this.companyName = savedName;
+    this.email = savedEmail;
+
     const query = savedEmail ? `?email=${encodeURIComponent(savedEmail)}` : (savedName ? `?companyName=${encodeURIComponent(savedName)}` : '');
     
-    this.http.get<any>(`http://localhost:3000/api/company-details/profile${query}`).subscribe({
-      next: (res) => {
-        if (res && res.success && res.profile) {
-          this.companyName = res.profile.companyName || this.companyName;
-          this.email = res.profile.email || this.email;
-          this.website = res.profile.website || this.website;
-          this.location = res.profile.location || this.location;
-          this.industry = res.profile.industry || this.industry;
-          this.description = res.profile.description || this.description;
-          this.cdr.detectChanges();
-        }
-      },
-      error: () => {}
-    });
+    if (query) {
+      this.http.get<any>(`http://localhost:3000/api/company-details/profile${query}`).subscribe({
+        next: (res) => {
+          if (res && res.success && res.profile) {
+            this.companyName = res.profile.companyName || this.companyName;
+            this.email = res.profile.email || this.email;
+            this.website = res.profile.website || '';
+            this.location = res.profile.location || '';
+            this.industry = res.profile.industry || 'Information Technology';
+            this.description = res.profile.description || '';
+            this.cdr.detectChanges();
+          }
+        },
+        error: () => {}
+      });
+    }
   }
 
   onLogoSelected(event: any) {
