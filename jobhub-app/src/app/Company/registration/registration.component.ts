@@ -63,7 +63,8 @@ export class RegistrationComponent {
     const companyData = {
       companyName: this.companyName,
       email: this.email,
-      password: this.password
+      password: this.password,
+      logo: this.logoPreview || ''
     };
 
     this.http.post('http://localhost:3000/api/company/register', companyData).subscribe({

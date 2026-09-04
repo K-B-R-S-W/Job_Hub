@@ -61,6 +61,13 @@ export class CompleteProfileComponent implements OnInit {
               skills: p.skills || ''
             });
 
+            if (p.avatar) {
+              this.avatarPreview = p.avatar;
+            }
+            if (p.resumeFileName) {
+              this.resumeFileName = p.resumeFileName;
+            }
+
             if (p.skills) {
               this.skillsList = p.skills
                 .split(',')
@@ -136,7 +143,8 @@ export class CompleteProfileComponent implements OnInit {
     const formData = {
       ...formVals,
       resumeFileName: this.resumeFileName,
-      resumeData: this.resumeData
+      resumeData: this.resumeData,
+      avatar: this.avatarPreview || ''
     };
 
     this.http.post<any>('http://localhost:3000/api/seeker/complete-profile', formData).subscribe({

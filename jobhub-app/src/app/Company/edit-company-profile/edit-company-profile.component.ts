@@ -60,6 +60,9 @@ export class EditCompanyProfileComponent implements OnInit {
             this.location = res.profile.location || '';
             this.industry = res.profile.industry || 'Information Technology';
             this.description = res.profile.description || '';
+            if (res.profile.logo) {
+              this.logoPreview = res.profile.logo;
+            }
             this.cdr.detectChanges();
           }
         },
@@ -91,7 +94,8 @@ export class EditCompanyProfileComponent implements OnInit {
       website: this.website,
       location: this.location,
       industry: this.industry,
-      description: this.description
+      description: this.description,
+      logo: this.logoPreview || ''
     };
 
     this.http.put<any>('http://localhost:3000/api/company-details/profile', payload).subscribe({

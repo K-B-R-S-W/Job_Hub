@@ -29,8 +29,12 @@
 
       <!-- Centered Header -->
       <div class="profile-header">
-        <div class="avatar-display">
-          {{ (profileData.fullName?.charAt(0) || 'U') | uppercase }}
+        <div class="avatar-display overflow-hidden flex items-center justify-center">
+          @if (profileData.avatar) {
+            <img [src]="profileData.avatar" alt="Avatar" class="w-full h-full object-cover rounded-full">
+          } @else {
+            {{ (profileData.fullName?.charAt(0) || 'U') | uppercase }}
+          }
         </div>
         <h2 class="profile-name">{{ profileData.fullName || 'Job Seeker' }}</h2>
         <p class="profile-title">{{ profileData.jobTitle || 'Job Seeker' }}</p>

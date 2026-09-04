@@ -21,7 +21,7 @@
           @if (logoPreview) {
             <img [src]="logoPreview" alt="Company logo" class="w-full h-full object-cover">
           } @else {
-            <span class="text-2xl font-bold text-[#f5a623]">TS</span>
+            <span class="text-2xl font-bold text-[#f5a623]">{{ (companyName ? companyName.charAt(0) : 'C') | uppercase }}</span>
           }
         </div>
         <div>
