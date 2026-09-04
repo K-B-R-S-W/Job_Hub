@@ -1,7 +1,9 @@
 const express = require('express');
 const router = express.Router();
+const mongoose = require('mongoose');
 const Seeker = require('../models/Seeker');
 const SeekerProfile = require('../models/SeekerProfile');
+const Job = require('../models/Job');
 
 const formatSeeker = (user) => {
     if (!user) return null;
@@ -270,6 +272,41 @@ router.delete('/saved-jobs/:email/:jobId', async (req, res) => {
     } catch (error) {
         console.error('Error removing saved job:', error);
         return res.status(500).json({ success: false, message: 'Server error removing saved job.' });
+    }
+});
+
+router.get('/saved-jobs-details/:email', async (req, res) => {
+    try {
+        const cleanEmail = decodeURIComponent(req.params.email || '').trim().toLowerCase();
+        const profile = await SeekerProfile.findOne({ email: cleanEmail }).select('savedJobs');
+        const savedIds = profile?.savedJobs || [];
+        if (savedIds.length === 0) {
+            return res.status(200).json({ success: true, savedJobIds: [], jobs: [] });
+        }
+
+        const objectIds = savedIds.filter(id => mongoose.Types.ObjectId.isValid(id)).map(id => new mongoose.Types.ObjectId(id));
+        const legacyIds = savedIds.map(id => Number(id)).filter(id => !isNaN(id));
+
+        const rawJobs = await Job.find({
+            $or: [
+                { _id: { $in: objectIds } },
+                { legacyId: { $in: legacyIds } }
+            ]
+        }).sort({ postedAt: -1 }).lean();
+
+        const jobs = rawJobs.map((j) => {
+            j.id = j.legacyId || j._id.toString();
+            return j;
+        });
+
+        return res.status(200).json({
+            success: true,
+            savedJobIds: savedIds,
+            jobs
+        });
+    } catch (error) {
+        console.error('Error fetching saved jobs details:', error);
+        return res.status(500).json({ success: false, message: 'Server error fetching saved jobs details.' });
     }
 });
 
