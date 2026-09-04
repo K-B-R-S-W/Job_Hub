@@ -28,8 +28,6 @@ export class JobSeekerProfileComponent implements OnInit {
       const email = localStorage.getItem('seekerEmail');
       
       if (email) {
-        this.resumeFileName = localStorage.getItem(`seekerResumeName_${email}`) || '';
-        this.resumeData = localStorage.getItem(`seekerResumeData_${email}`) || '';
         this.fetchProfileData(email);
       } else {
         this.errorMessage = 'No user email found. Please log in or register.';
@@ -44,15 +42,12 @@ export class JobSeekerProfileComponent implements OnInit {
       next: (response: any) => {
         this.profileData = response.profile;
         
-        if (this.profileData.skills) {
-          this.skillsArray = this.profileData.skills.split(',').map((s: string) => s.trim()).filter((s: string) => s !== '');
-        }
-
-        if (this.profileData.resumeFileName && !this.resumeFileName) {
-          this.resumeFileName = this.profileData.resumeFileName;
-        }
-        if (this.profileData.resumeData && !this.resumeData) {
-          this.resumeData = this.profileData.resumeData;
+        if (this.profileData) {
+          if (this.profileData.skills) {
+            this.skillsArray = this.profileData.skills.split(',').map((s: string) => s.trim()).filter((s: string) => s !== '');
+          }
+          this.resumeFileName = this.profileData.resumeFileName || '';
+          this.resumeData = this.profileData.resumeData || '';
         }
 
         this.isLoading = false;

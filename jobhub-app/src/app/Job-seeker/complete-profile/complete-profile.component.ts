@@ -145,22 +145,12 @@ export class CompleteProfileComponent implements OnInit {
         this.isSaved = true; 
         
         if (isPlatformBrowser(this.platformId)) {
-          try {
-            localStorage.setItem('isSeekerLoggedIn', 'true');
-            if (formData.fullName) {
-              localStorage.setItem('seekerName', formData.fullName);
-            }
-            if (formData.email) {
-              localStorage.setItem('seekerEmail', formData.email);
-              if (this.resumeFileName) {
-                localStorage.setItem(`seekerResumeName_${formData.email}`, this.resumeFileName);
-              }
-              if (this.resumeData && this.resumeData.length < 2000000) {
-                localStorage.setItem(`seekerResumeData_${formData.email}`, this.resumeData);
-              }
-            }
-          } catch (storageErr) {
-            console.warn('LocalStorage quota warning:', storageErr);
+          localStorage.setItem('isSeekerLoggedIn', 'true');
+          if (formData.fullName) {
+            localStorage.setItem('seekerName', formData.fullName);
+          }
+          if (formData.email) {
+            localStorage.setItem('seekerEmail', formData.email);
           }
         }
         
