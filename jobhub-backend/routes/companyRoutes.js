@@ -1,64 +1,45 @@
 const express = require('express');
 const router = express.Router();
-const { readData, writeData } = require('../utils/storage');
+const Company = require('../models/Company');
 
-function getCompanyData() {
-    return readData('companies', {
-        companies: [
-            {
-                id: 1,
-                companyName: 'Technova Solutions',
-                email: 'contact@technovasolutions.lk',
-                password: 'password123',
-                website: 'https://technovasolutions.lk',
-                location: 'Anuradhapura, Sri Lanka',
-                industry: 'Information Technology',
-                description: 'We specialize in custom web and mobile software development services, bringing innovative ideas to life.'
-            }
-        ],
-        settings: {
-            emailNotifications: true,
-            twoFactorAuth: false,
-            privacyMode: 'Public',
-            theme: 'Light'
-        }
-    });
-}
+const formatProfile = (comp) => {
+    if (!comp) return null;
+    const obj = typeof comp.toObject === 'function' ? comp.toObject() : { ...comp };
+    obj.id = obj.legacyId || (obj._id ? obj._id.toString() : obj.id);
+    delete obj.password;
+    return obj;
+};
 
-function saveCompanyData(data) {
-    return writeData('companies', data);
-}
-
-// ==========================================
-// GET & UPDATE PROFILE (Edit Company Profile)
-// GET/PUT: /api/company-details/profile
-// ==========================================
-router.get('/profile', (req, res) => {
+router.get('/profile', async (req, res) => {
     try {
-        const data = getCompanyData();
         const { email, companyName } = req.query;
-
         let company = null;
-        if (email) {
-            company = data.companies.find(c => c.email.toLowerCase() === email.toLowerCase());
-        } else if (companyName) {
-            company = data.companies.find(c => c.companyName.toLowerCase() === companyName.toLowerCase());
+
+        if (email && email.trim()) {
+            company = await Company.findOne({ email: email.trim().toLowerCase() });
+        } else if (companyName && companyName.trim()) {
+            company = await Company.findOne({
+                companyName: new RegExp(`^${companyName.trim()}$`, 'i')
+            });
         }
 
-        if (!company && data.companies.length > 0) {
-            company = data.companies[0];
+        if (!company) {
+            return res.status(200).json({
+                success: true,
+                profile: {
+                    companyName: '',
+                    email: '',
+                    website: '',
+                    location: '',
+                    industry: 'Information Technology',
+                    description: ''
+                }
+            });
         }
 
-        return res.status(200).json({ 
-            success: true, 
-            profile: company || {
-                companyName: 'Technova Solutions',
-                email: 'contact@technovasolutions.lk',
-                website: 'https://technovasolutions.lk',
-                location: 'Colombo 03, Sri Lanka',
-                industry: 'Information Technology',
-                description: 'We are a leading tech company specializing in web development, mobile apps, and enterprise solutions.'
-            } 
+        return res.status(200).json({
+            success: true,
+            profile: formatProfile(company)
         });
     } catch (error) {
         console.error('Error fetching profile:', error);
@@ -66,51 +47,70 @@ router.get('/profile', (req, res) => {
     }
 });
 
-router.put('/profile', (req, res) => {
+router.put('/profile', async (req, res) => {
     try {
-        const data = getCompanyData();
         const { companyName, email, website, location, industry, description } = req.body;
 
-        let index = -1;
-        if (email) {
-            index = data.companies.findIndex(c => c.email.toLowerCase() === email.toLowerCase());
-        } else if (companyName) {
-            index = data.companies.findIndex(c => c.companyName.toLowerCase() === companyName.toLowerCase());
+        if (!email && !companyName) {
+            return res.status(400).json({
+                success: false,
+                message: 'Company email or company name is required.'
+            });
+        }
+
+        let company = null;
+        if (email && email.trim()) {
+            company = await Company.findOne({ email: email.trim().toLowerCase() });
+        } else if (companyName && companyName.trim()) {
+            company = await Company.findOne({
+                companyName: new RegExp(`^${companyName.trim()}$`, 'i')
+            });
         }
 
         if (email) {
             const cleanEmail = email.trim().toLowerCase();
-            const conflict = data.companies.find((c, i) => c.email && c.email.toLowerCase() === cleanEmail && index !== -1 && i !== index);
+            const conflict = await Company.findOne({
+                email: cleanEmail,
+                _id: company ? { $ne: company._id } : { $exists: true }
+            });
             if (conflict) {
-                return res.status(400).json({ 
-                    success: false, 
-                    message: 'An existing user already registered with this company email. Please sign in or use another email.' 
+                return res.status(400).json({
+                    success: false,
+                    message: 'An existing user already registered with this company email. Please sign in or use another email.'
                 });
             }
         }
 
-        const updatedProfile = {
-            id: index !== -1 ? data.companies[index].id : Date.now(),
-            companyName: companyName || (index !== -1 ? data.companies[index].companyName : 'Technova Solutions'),
-            email: email || (index !== -1 ? data.companies[index].email : 'contact@technovasolutions.lk'),
-            website: website !== undefined ? website : (index !== -1 ? data.companies[index].website : ''),
-            location: location !== undefined ? location : (index !== -1 ? data.companies[index].location : ''),
-            industry: industry || (index !== -1 ? data.companies[index].industry : 'Information Technology'),
-            description: description !== undefined ? description : (index !== -1 ? data.companies[index].description : '')
-        };
-
-        if (index !== -1) {
-            data.companies[index] = { ...data.companies[index], ...updatedProfile };
+        if (!company) {
+            if (!companyName || !email) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Company name and email are required to create a company profile.'
+                });
+            }
+            company = await Company.create({
+                companyName: companyName.trim(),
+                email: email.trim().toLowerCase(),
+                password: 'password123',
+                website: website || '',
+                location: location || '',
+                industry: industry || 'Information Technology',
+                description: description || ''
+            });
         } else {
-            data.companies.push(updatedProfile);
+            if (companyName !== undefined) company.companyName = companyName;
+            if (email !== undefined) company.email = email.trim().toLowerCase();
+            if (website !== undefined) company.website = website;
+            if (location !== undefined) company.location = location;
+            if (industry !== undefined) company.industry = industry;
+            if (description !== undefined) company.description = description;
+            await company.save();
         }
 
-        saveCompanyData(data);
-        
-        return res.status(200).json({ 
-            success: true, 
-            message: 'Profile updated successfully', 
-            profile: updatedProfile 
+        return res.status(200).json({
+            success: true,
+            message: 'Profile updated successfully',
+            profile: formatProfile(company)
         });
     } catch (error) {
         console.error('Error updating profile:', error);
@@ -118,30 +118,68 @@ router.put('/profile', (req, res) => {
     }
 });
 
-// ==========================================
-// GET & UPDATE SETTINGS
-// GET/PUT: /api/company-details/settings
-// ==========================================
-router.get('/settings', (req, res) => {
+router.get('/settings', async (req, res) => {
     try {
-        const data = getCompanyData();
-        return res.status(200).json({ success: true, settings: data.settings || {} });
+        const { email, companyName } = req.query;
+        let company = null;
+
+        if (email && email.trim()) {
+            company = await Company.findOne({ email: email.trim().toLowerCase() });
+        } else if (companyName && companyName.trim()) {
+            company = await Company.findOne({
+                companyName: new RegExp(`^${companyName.trim()}$`, 'i')
+            });
+        }
+
+        if (!company) {
+            company = await Company.findOne().sort({ createdAt: -1 });
+        }
+
+        const settings = company?.settings || {
+            emailNotifications: true,
+            twoFactorAuth: false,
+            privacyMode: 'Public',
+            theme: 'Light'
+        };
+
+        return res.status(200).json({ success: true, settings });
     } catch (error) {
         console.error('Error fetching settings:', error);
         return res.status(500).json({ success: false, message: 'Server error fetching settings.' });
     }
 });
 
-router.put('/settings', (req, res) => {
+router.put('/settings', async (req, res) => {
     try {
-        const data = getCompanyData();
-        data.settings = { ...data.settings, ...req.body };
-        saveCompanyData(data);
-        
-        return res.status(200).json({ 
-            success: true, 
-            message: 'Settings saved successfully', 
-            settings: data.settings 
+        const { email, companyName, ...settingsData } = req.body;
+        let company = null;
+
+        if (email && email.trim()) {
+            company = await Company.findOne({ email: email.trim().toLowerCase() });
+        } else if (companyName && companyName.trim()) {
+            company = await Company.findOne({
+                companyName: new RegExp(`^${companyName.trim()}$`, 'i')
+            });
+        }
+
+        if (!company) {
+            company = await Company.findOne().sort({ createdAt: -1 });
+        }
+
+        if (company) {
+            company.settings = { ...company.settings, ...settingsData };
+            await company.save();
+            return res.status(200).json({
+                success: true,
+                message: 'Settings saved successfully',
+                settings: company.settings
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: 'Settings saved successfully',
+            settings: settingsData
         });
     } catch (error) {
         console.error('Error updating settings:', error);

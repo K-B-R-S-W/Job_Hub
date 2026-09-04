@@ -1,20 +1,16 @@
 const express = require('express');
 const router = express.Router();
-const { readData, writeData } = require('../utils/storage');
+const Company = require('../models/Company');
 
-function getCompanyData() {
-    return readData('companies', { companies: [], settings: {} });
-}
+const formatCompany = (comp) => {
+    if (!comp) return null;
+    const obj = typeof comp.toObject === 'function' ? comp.toObject() : { ...comp };
+    obj.id = obj.legacyId || (obj._id ? obj._id.toString() : obj.id);
+    delete obj.password;
+    return obj;
+};
 
-function saveCompanyData(data) {
-    return writeData('companies', data);
-}
-
-// ==========================================
-// EMPLOYER REGISTER
-// POST: /api/company/register
-// ==========================================
-router.post('/register', (req, res) => {
+router.post('/register', async (req, res) => {
     try {
         const { companyName, email, password } = req.body;
 
@@ -22,43 +18,41 @@ router.post('/register', (req, res) => {
             return res.status(400).json({ success: false, message: 'All fields are required.' });
         }
 
-        const data = getCompanyData();
         const cleanEmail = email.trim().toLowerCase();
-        const cleanName = companyName.trim().toLowerCase();
-        const existingCompanyByEmail = data.companies.find(c => c.email && c.email.toLowerCase() === cleanEmail);
+        const cleanName = companyName.trim();
+
+        const existingCompanyByEmail = await Company.findOne({ email: cleanEmail });
         if (existingCompanyByEmail) {
-            return res.status(400).json({ 
-                success: false, 
-                message: 'An existing user already registered with this company email. Please sign in or use another email.' 
+            return res.status(400).json({
+                success: false,
+                message: 'An existing user already registered with this company email. Please sign in or use another email.'
             });
         }
 
-        const existingCompanyByName = data.companies.find(c => c.companyName && c.companyName.toLowerCase() === cleanName);
+        const existingCompanyByName = await Company.findOne({
+            companyName: new RegExp(`^${cleanName}$`, 'i')
+        });
         if (existingCompanyByName) {
-            return res.status(400).json({ 
-                success: false, 
-                message: 'A company with this name is already registered.' 
+            return res.status(400).json({
+                success: false,
+                message: 'A company with this name is already registered.'
             });
         }
 
-        const newCompany = {
-            id: Date.now(),
-            companyName: companyName.trim(),
+        const newCompany = await Company.create({
+            companyName: cleanName,
             email: cleanEmail,
-            password,
+            password: password,
             website: '',
             location: '',
             industry: 'Information Technology',
             description: ''
-        };
-
-        data.companies.push(newCompany);
-        saveCompanyData(data);
+        });
 
         return res.status(200).json({
             success: true,
             message: 'Company registration successful!',
-            company: newCompany
+            company: formatCompany(newCompany)
         });
     } catch (error) {
         console.error('Registration Error:', error);
@@ -66,38 +60,38 @@ router.post('/register', (req, res) => {
     }
 });
 
-// ==========================================
-// EMPLOYER LOGIN
-// POST: /api/company/login
-// ==========================================
-router.post('/login', (req, res) => {
+router.post('/login', async (req, res) => {
     try {
         const { email, password } = req.body;
-        
+
         if (!email || !password) {
             return res.status(400).json({ success: false, message: 'Email and password are required.' });
         }
 
-        const data = getCompanyData();
         const cleanEmail = email.trim().toLowerCase();
-        const company = data.companies.find(c => c.email.toLowerCase() === cleanEmail && c.password === password);
-        
-        if (company) {
-            return res.status(200).json({ success: true, message: 'Login successful!', company });
-        } else {
+        const company = await Company.findOne({ email: cleanEmail });
+
+        if (!company) {
             return res.status(401).json({ success: false, message: 'Invalid credentials.' });
         }
+
+        const isMatch = await company.comparePassword(password);
+        if (!isMatch) {
+            return res.status(401).json({ success: false, message: 'Invalid credentials.' });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: 'Login successful!',
+            company: formatCompany(company)
+        });
     } catch (error) {
         console.error('Login Error:', error);
         return res.status(500).json({ success: false, message: 'Server error during login.' });
     }
 });
 
-// ==========================================
-// EMPLOYER FORGOT PASSWORD
-// POST: /api/company/forgot-password
-// ==========================================
-router.post('/forgot-password', (req, res) => {
+router.post('/forgot-password', async (req, res) => {
     try {
         const { email, newPassword } = req.body;
 
@@ -109,20 +103,19 @@ router.post('/forgot-password', (req, res) => {
             return res.status(400).json({ success: false, message: 'Password must be at least 6 characters.' });
         }
 
-        const data = getCompanyData();
         const cleanEmail = email.trim().toLowerCase();
-        const company = data.companies.find(c => c.email && c.email.toLowerCase() === cleanEmail);
+        const company = await Company.findOne({ email: cleanEmail });
 
         if (!company) {
             return res.status(404).json({ success: false, message: 'No employer account found with this company email address.' });
         }
 
         company.password = newPassword;
-        saveCompanyData(data);
+        await company.save();
 
-        return res.status(200).json({ 
-            success: true, 
-            message: 'Company password reset successful! You can now log in with your new password.' 
+        return res.status(200).json({
+            success: true,
+            message: 'Company password reset successful! You can now log in with your new password.'
         });
     } catch (error) {
         console.error('Company Forgot Password Error:', error);

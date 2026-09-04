@@ -1,15 +1,30 @@
 const express = require('express');
 const router = express.Router();
-const { readData, writeData } = require('../utils/storage');
+const mongoose = require('mongoose');
+const Application = require('../models/Application');
 
-const getApplications = () => readData('applications.json', []);
-const saveApplications = (data) => writeData('applications.json', data);
+const formatApplication = (app) => {
+    if (!app) return null;
+    const obj = typeof app.toObject === 'function' ? app.toObject() : { ...app };
+    obj.id = obj.legacyId || (obj._id ? obj._id.toString() : obj.id);
+    return obj;
+};
 
-// ==========================================
-// [JOB SEEKER] APPLY FOR A JOB
-// POST: /api/applications/apply
-// ==========================================
-router.post('/apply', (req, res) => {
+const findApplicationById = async (idParam) => {
+    if (!idParam) return null;
+    if (mongoose.Types.ObjectId.isValid(idParam)) {
+        const app = await Application.findById(idParam);
+        if (app) return app;
+    }
+    const numId = Number(idParam);
+    if (!isNaN(numId)) {
+        const app = await Application.findOne({ legacyId: numId });
+        if (app) return app;
+    }
+    return null;
+};
+
+router.post('/apply', async (req, res) => {
     try {
         const {
             jobId,
@@ -33,10 +48,11 @@ router.post('/apply', (req, res) => {
             });
         }
 
-        const applications = getApplications();
-        const existing = applications.find(
-            a => a.jobId === Number(jobId) && (a.seekerEmail || '').trim().toLowerCase() === (seekerEmail || '').trim().toLowerCase()
-        );
+        const cleanEmail = seekerEmail.trim().toLowerCase();
+        const existing = await Application.findOne({
+            jobId: jobId,
+            seekerEmail: cleanEmail
+        });
 
         if (existing) {
             return res.status(400).json({
@@ -45,17 +61,14 @@ router.post('/apply', (req, res) => {
             });
         }
 
-        const nextId = applications.length > 0 ? Math.max(...applications.map(a => Number(a.id) || 0)) + 1 : 1;
-        const now = new Date();
-        const formattedDate = now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        const formattedDate = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
-        const newApplication = {
-            id: nextId,
-            jobId: Number(jobId),
+        const newApplication = await Application.create({
+            jobId,
             jobTitle: jobTitle || 'Job Role',
-            company: company,
+            company: company.trim(),
             seekerName: seekerName || 'Job Seeker',
-            seekerEmail: seekerEmail.trim().toLowerCase(),
+            seekerEmail: cleanEmail,
             phone: phone || '',
             location: location || '',
             education: education || 'Degree / Professional Experience',
@@ -65,15 +78,12 @@ router.post('/apply', (req, res) => {
             resumeData: resumeData || '',
             status: 'New',
             appliedDate: formattedDate
-        };
-
-        applications.unshift(newApplication);
-        saveApplications(applications);
+        });
 
         return res.status(201).json({
             success: true,
             message: 'Application submitted successfully!',
-            application: newApplication
+            application: formatApplication(newApplication)
         });
     } catch (error) {
         console.error('Error submitting application:', error);
@@ -81,23 +91,20 @@ router.post('/apply', (req, res) => {
     }
 });
 
-// ==========================================
-// [JOB SEEKER] GET MY APPLICATIONS 
-// GET: /api/applications/my-applications
-// ==========================================
-router.get('/my-applications', (req, res) => {
+router.get('/my-applications', async (req, res) => {
     try {
-        const applications = getApplications();
         const email = req.query.email ? decodeURIComponent(req.query.email).trim().toLowerCase() : null;
+        const filter = email ? { seekerEmail: email } : {};
 
-        let result = applications;
-        if (email) {
-            result = applications.filter(a => (a.seekerEmail || '').trim().toLowerCase() === email);
-        }
+        const rawApps = await Application.find(filter).sort({ createdAt: -1 }).lean();
+        const applications = rawApps.map((a) => {
+            a.id = a.legacyId || a._id.toString();
+            return a;
+        });
 
         return res.status(200).json({
             success: true,
-            applications: result
+            applications
         });
     } catch (error) {
         console.error('Error fetching applications:', error);
@@ -105,23 +112,20 @@ router.get('/my-applications', (req, res) => {
     }
 });
 
-// ==========================================
-// [EMPLOYER] GET COMPANY APPLICANTS
-// GET: /api/applications/employer-applicants
-// ==========================================
-router.get('/employer-applicants', (req, res) => {
+router.get('/employer-applicants', async (req, res) => {
     try {
-        const applications = getApplications();
-        const companyName = req.query.company ? decodeURIComponent(req.query.company).trim().toLowerCase() : null;
+        const companyName = req.query.company ? decodeURIComponent(req.query.company).trim() : null;
+        const filter = companyName ? { company: new RegExp(`^${companyName}$`, 'i') } : {};
 
-        let result = applications;
-        if (companyName) {
-            result = applications.filter(a => (a.company || '').trim().toLowerCase() === companyName);
-        }
+        const rawApps = await Application.find(filter).sort({ createdAt: -1 }).lean();
+        const applicants = rawApps.map((a) => {
+            a.id = a.legacyId || a._id.toString();
+            return a;
+        });
 
         return res.status(200).json({
             success: true,
-            applicants: result
+            applicants
         });
     } catch (error) {
         console.error('Error fetching applicants:', error);
@@ -129,33 +133,28 @@ router.get('/employer-applicants', (req, res) => {
     }
 });
 
-// ==========================================
-// [EMPLOYER] UPDATE APPLICANT STATUS
-// PUT: /api/applications/update-status/:id
-// ==========================================
-router.put('/update-status/:id', (req, res) => {
+router.put('/update-status/:id', async (req, res) => {
     try {
-        const appId = parseInt(req.params.id, 10);
-        const { status, employerFeedback } = req.body; 
-
-        const applications = getApplications();
-        const appIndex = applications.findIndex(a => a.id === appId);
-        
-        if (appIndex === -1) {
+        const app = await findApplicationById(req.params.id);
+        if (!app) {
             return res.status(404).json({ success: false, message: 'Application not found.' });
         }
 
-        applications[appIndex].status = status;
-        if (employerFeedback !== undefined) {
-            applications[appIndex].employerFeedback = employerFeedback;
-        }
-        applications[appIndex].updatedAt = new Date().toISOString();
-        saveApplications(applications);
+        const { status, employerFeedback } = req.body;
 
-        return res.status(200).json({ 
-            success: true, 
+        if (status !== undefined) {
+            app.status = status;
+        }
+        if (employerFeedback !== undefined) {
+            app.employerFeedback = employerFeedback;
+        }
+
+        await app.save();
+
+        return res.status(200).json({
+            success: true,
             message: `Applicant status updated to ${status}.`,
-            application: applications[appIndex]
+            application: formatApplication(app)
         });
     } catch (error) {
         console.error('Error updating status:', error);
