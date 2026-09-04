@@ -128,7 +128,7 @@ router.post('/forgot-password', async (req, res) => {
 
 router.post('/complete-profile', async (req, res) => {
     try {
-        const { fullName, jobTitle, email, phone, location, bio, skills, resumeFileName, resumeData } = req.body;
+        const { fullName, jobTitle, email, phone, location, bio, skills, resumeFileName, resumeData, avatar } = req.body;
 
         if (!fullName || !email || !phone) {
             return res.status(400).json({
@@ -149,6 +149,7 @@ router.post('/complete-profile', async (req, res) => {
             profile.location = (location || '').trim();
             profile.bio = (bio || '').trim();
             profile.skills = (skills || '').trim();
+            if (avatar !== undefined) profile.avatar = avatar;
             if (resumeFileName !== undefined) profile.resumeFileName = resumeFileName;
             if (resumeData !== undefined && resumeData !== '') profile.resumeData = resumeData;
             await profile.save();
@@ -163,6 +164,7 @@ router.post('/complete-profile', async (req, res) => {
                 location: (location || '').trim(),
                 bio: (bio || '').trim(),
                 skills: (skills || '').trim(),
+                avatar: avatar || '',
                 resumeFileName: resumeFileName || '',
                 resumeData: resumeData || ''
             });

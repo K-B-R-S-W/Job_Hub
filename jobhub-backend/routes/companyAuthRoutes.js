@@ -12,7 +12,7 @@ const formatCompany = (comp) => {
 
 router.post('/register', async (req, res) => {
     try {
-        const { companyName, email, password } = req.body;
+        const { companyName, email, password, logo } = req.body;
 
         if (!companyName || !email || !password) {
             return res.status(400).json({ success: false, message: 'All fields are required.' });
@@ -46,7 +46,8 @@ router.post('/register', async (req, res) => {
             website: '',
             location: '',
             industry: 'Information Technology',
-            description: ''
+            description: '',
+            logo: logo || ''
         });
 
         return res.status(200).json({

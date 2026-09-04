@@ -49,7 +49,7 @@ router.get('/profile', async (req, res) => {
 
 router.put('/profile', async (req, res) => {
     try {
-        const { companyName, email, website, location, industry, description } = req.body;
+        const { companyName, email, website, location, industry, description, logo } = req.body;
 
         if (!email && !companyName) {
             return res.status(400).json({
@@ -95,7 +95,8 @@ router.put('/profile', async (req, res) => {
                 website: website || '',
                 location: location || '',
                 industry: industry || 'Information Technology',
-                description: description || ''
+                description: description || '',
+                logo: logo || ''
             });
         } else {
             if (companyName !== undefined) company.companyName = companyName;
@@ -104,6 +105,7 @@ router.put('/profile', async (req, res) => {
             if (location !== undefined) company.location = location;
             if (industry !== undefined) company.industry = industry;
             if (description !== undefined) company.description = description;
+            if (logo !== undefined) company.logo = logo;
             await company.save();
         }
 

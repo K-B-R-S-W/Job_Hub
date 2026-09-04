@@ -59,6 +59,10 @@ const seekerProfileSchema = new mongoose.Schema(
             type: String,
             default: ''
         },
+        avatar: {
+            type: String,
+            default: ''
+        },
         savedJobs: [
             {
                 type: mongoose.Schema.Types.Mixed
